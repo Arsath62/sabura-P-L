@@ -38,10 +38,10 @@ Relative assets and scope-relative service-worker caching support both repositor
 
 ## First-time setup
 
-The initial workspace is clearly labeled sample data:
+New workspaces open completely empty: no sample logs, inventory or products. If this browser has older sample data, choose **Start completely fresh** and confirm. A recovery copy is saved before clearing.
 
-1. Choose **Set up your business** (or **Settings** on mobile).
-2. Clear the sample data, set your business name, and save it.
+1. Choose **Set up my business** (or **Settings** on mobile).
+2. Set your business name and save it.
 3. Add reusable expense items with unit prices.
 4. Add products with selling prices and ingredient quantities used per sale.
 5. Record expenses to add stock, then sales to deduct recipe ingredients.
