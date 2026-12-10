@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {PDFDocument} from 'pdf-lib';
+import {demo} from './store.js';
+import {validate,makePDF,readBackup,parseJSON,envelope,persist,snapshot,snapshots,DATA_KEY} from './backup.js';
+const file=bytes=>({size:bytes.length,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)});
+const storage=()=>{const map=new Map();return {getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v)}};
+test('PDF backup round trips full workspace, Unicode names, recipes and integer paise',async()=>{const s=demo();s.name='சபுரா Kitchen';s.items[0].name='அரிசி';const bytes=await makePDF(s);assert.equal(new TextDecoder().decode(bytes.slice(0,5)),'%PDF-');assert.deepEqual(await readBackup(file(bytes)),s)});
+test('JSON envelope and original legacy exports both restore',async()=>{const s=demo();assert.deepEqual(parseJSON(JSON.stringify(s)),s);assert.deepEqual(await readBackup(file(new TextEncoder().encode(JSON.stringify(envelope(s))))),s)});
+test('ordinary PDF is not accepted as a data backup',async()=>{const doc=await PDFDocument.create();doc.addPage();await assert.rejects(readBackup(file(await doc.save())),/no Sabura backup/)});
+test('malformed, inconsistent and oversized backups are rejected',async()=>{for(const mutate of [s=>s.items[0].stock=-1,s=>s.entries[0].amount=1.5,s=>s.cycles.forEach(c=>c.closed=true),s=>s.products[0].recipe[0].item='missing',s=>s.entries.push(s.entries[0]),s=>s.cycles[0].name=null]){const s=demo();mutate(s);assert.throws(()=>validate(s))}await assert.rejects(readBackup({size:26*1024*1024}),/25 MB/);await assert.rejects(readBackup(file(new TextEncoder().encode('not json'))),/Invalid backup/)});
+test('daily snapshot retains old data and avoids duplicate daily snapshots',()=>{const store=storage(),s=demo();persist(s,store);s.name='Updated';persist(s,store);assert.equal(snapshots(store).length,1);assert.equal(snapshots(store)[0].data.name,'Sabura Kitchen');assert.equal(JSON.parse(store.getItem(DATA_KEY)).name,'Updated')});
+test('recovery snapshots are bounded, copied, and preserve pre-restore workspace',()=>{const store=storage(),s=demo();for(let i=0;i<15;i++)snapshot(s,'Before restore',store);s.name='changed';assert.equal(snapshots(store).length,10);assert.equal(snapshots(store)[0].data.name,'Sabura Kitchen')});
+test('main storage failure is surfaced instead of claiming saved',()=>{assert.throws(()=>persist(demo(),{getItem:()=>null,setItem:()=>{throw Error('QuotaExceededError')}}),/QuotaExceededError/)});
+test('corrupt recovery snapshots do not prevent reading valid main data',()=>{const store=storage();store.setItem('sabura-recovery-v1','oops');assert.deepEqual(snapshots(store),[]);persist(demo(),store);assert.equal(snapshots(store).length,1)});

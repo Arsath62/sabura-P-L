@@ -1,0 +1,22 @@
+{
+  "name": "sabura-pl",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "test": "node --test src/*.test.js",
+    "start": "vite --host 0.0.0.0",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "postbuild": "node scripts/stamp-sw.js",
+    "test:e2e": "npm run build && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "vite": "^6.1.0"
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1"
+  }
+}
