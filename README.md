@@ -32,7 +32,7 @@ The repository includes automated checks and a GitHub Pages deployment workflow.
 4. Open the URL shown by the deployment, normally `https://arsath62.github.io/sabura-P-L/`.
 5. Open the app once online and wait for **Offline app ready** at the bottom. Bookmark that same URL. You can now reload and enter data without internet.
 
-Relative assets and scope-relative service-worker caching support both repository subpaths and custom root domains. Every build gets a content-versioned app cache. Updates install online and activate once older app tabs are closed, so an update does not interrupt an entry. Close all Sabura tabs and reopen online to apply an update. Business data is separate from the app cache.
+Relative assets and scope-relative service-worker caching support both repository subpaths and custom root domains. Every build gets a content-versioned app cache. Updates download online without interrupting entry. Use **Check for updates** in the sidebar (or **Updates** on mobile) to install a published update and reload at the same address. Finish saving in every tab first. The button creates a local **Before app update** recovery copy, activates the new cached build, and reloads without clearing business data. It stops on save/recovery/storage errors. Other open tabs block further saves until reloaded. If no update is available or the device is offline, a clear status is shown. Closing all Sabura tabs and reopening online also applies waiting updates. Business data is separate from the app cache.
 
 **Each URL/browser has separate storage.** Moving from a preview URL to GitHub Pages does not transfer data automatically: export a backup first, then restore it at the new URL.
 
@@ -85,3 +85,9 @@ npm run test:e2e                  # desktop + mobile browser tests
 ```
 
 Browser tests exercise fractional expenses, offline reload and continued entry, PDF download and restoration while offline, invalid uploads, and mobile settings access. GitHub Actions runs the unit tests, production build and Chromium browser tests on pushes and pull requests. The production bundle is also uploaded as a workflow artifact. `dist/`, dependencies and test artifacts are excluded from Git.
+
+## Publishing future updates
+
+Deploy new releases to the **same GitHub Pages address**. Users do not need another URL, another account, or a reinstallation. After deployment they select **Check for updates**. This checks the server, downloads the complete app shell, creates a local recovery copy, and reloads once the new worker controls the page. Failed downloads leave the current cached build available. Updating never clears localStorage, resets a workspace, or changes saved inventory/entries. Always maintain external PDF/JSON backups as well; local recovery copies do not protect against device loss.
+
+The first release containing this button must reach existing users once through the previous close-all-tabs/reopen-online update flow. Later published releases can use the button. Schema changes in future code must continue to preserve or explicitly migrate existing saved data; this updater is not a substitute for backward-compatible data migrations.
