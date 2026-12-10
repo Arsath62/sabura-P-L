@@ -27,3 +27,5 @@ self.addEventListener('fetch', event => {
     return cached || fetch(event.request);
   })());
 });
+
+self.addEventListener('message',event=>{if(event.data?.type==='ACTIVATE_UPDATE')event.waitUntil(self.skipWaiting())});
