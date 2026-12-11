@@ -91,3 +91,9 @@ Browser tests exercise fractional expenses, offline reload and continued entry, 
 Deploy new releases to the **same GitHub Pages address**. Users do not need another URL, another account, or a reinstallation. After deployment they select **Check for updates**. This checks the server, downloads the complete app shell, creates a local recovery copy, and reloads once the new worker controls the page. Failed downloads leave the current cached build available. Updating never clears localStorage, resets a workspace, or changes saved inventory/entries. Always maintain external PDF/JSON backups as well; local recovery copies do not protect against device loss.
 
 The first release containing this button must reach existing users once through the previous close-all-tabs/reopen-online update flow. Later published releases can use the button. Schema changes in future code must continue to preserve or explicitly migrate existing saved data; this updater is not a substitute for backward-compatible data migrations.
+
+## Simple daily workflow
+
+The home page has three large actions: **I bought something**, **I sold something**, and **Something was wasted**. New users get a four-step checklist with one **Start here** button at a time. Setup separates **Items I buy** from **Products I sell**; empty entry screens link directly to the missing setup step. Quantity shortcuts (1, 2, 5, 10) reduce repeated taps.
+
+The totals use plain language: **Money spent**, **Money received**, and **Money left**. These use the same purchase-based accounting as before; the **How to use** guide explains that open-stock-period profit is provisional. Optional stock-period details are collapsed by default. No migration, reset or change to saved records is required for this interface update.
