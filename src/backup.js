@@ -17,6 +17,12 @@ export function validate(s) {
   for (const i of s.items) if ((i.archived!==undefined && typeof i.archived!=='boolean') || !text(i.name) || !text(i.unit) || !text(i.category) || !amount(i.price) || !Number.isFinite(i.stock) || i.stock < 0) fail();
   for (const p of s.products) if ((p.archived!==undefined && typeof p.archived!=='boolean') || !text(p.name) || !amount(p.price) || !Array.isArray(p.recipe) || p.recipe.some(r => !r || !s.items.some(i=>i.id===r.item) || !Number.isFinite(r.qty) || r.qty <= 0) || new Set(p.recipe.map(r=>r.item)).size !== p.recipe.length) fail();
   for (const e of s.entries) if (!['sale','expense','waste'].includes(e.type) || !amount(e.amount) || !Number.isFinite(e.qty) || e.qty <= 0 || !text(e.name) || !text(e.unit) || !validDate(e.date) || !s.cycles.some(c=>c.id===e.cycle) || (e.category !== undefined && !text(e.category))) fail();
+  for(const i of [...s.items,...s.products]) {
+    if(i.icon!==undefined && (typeof i.icon!=='string'||i.icon.length>30))fail();
+    if(i.photo!==undefined && (typeof i.photo!=='string'||i.photo.length>200000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(i.photo)))fail();
+  }
+  for(const e of s.entries)if(e.stockEffects!==undefined && (!Array.isArray(e.stockEffects)||e.stockEffects.some(r=>!r||!s.items.some(i=>i.id===r.item)||!Number.isFinite(r.qty))||new Set(e.stockEffects.map(r=>r.item)).size!==e.stockEffects.length))fail();
+  for(const e of s.entries)if((e.unitPrice!==undefined&&!amount(e.unitPrice))||(e.legacyStockUnchanged!==undefined&&typeof e.legacyStockUnchanged!=='boolean'))fail();
   return s;
 }
 export function snapshots(storage = localStorage) {
@@ -58,11 +64,9 @@ export async function makePDF(state) {
   line('Do not print-to-PDF or edit this file: that can remove its backup data.');
   line('This file contains business data. Store it privately on another device or drive.');line('');
   const sales=total(state.entries,'sale'),expenses=total(state.entries,'expense');
-  line(`Total sales: ${rupees(sales)}`,13,true);line(`Total expenses: ${rupees(expenses)}`,13,true);line(`Net profit: ${rupees(sales-expenses)}`,13,true);
-  line('Purchase-based profit; open batch totals are provisional.');
+  line(`Total sales: ${rupees(sales)}`,13,true);line(`Total expenses: ${rupees(expenses)}`,13,true);line(`Money left (sales minus purchases): ${rupees(sales-expenses)}`,13,true);
+  line('Sales minus purchases. This is not an inventory-valued profit report.');
   line(`Inventory items: ${state.items.length} | Products: ${state.products.length} | Entries: ${state.entries.length}`);
-  line('');line('BATCH SUMMARY',14,true);
-  for(const c of state.cycles){const es=state.entries.filter(e=>e.cycle===c.id);line(`${c.name} / ${c.closed?'Complete':'In progress'} / From ${c.start}`,12,true);line(`Sales ${rupees(total(es,'sale'))} | Expenses ${rupees(total(es,'expense'))}`);}
   line('');line('ENTRY HISTORY',14,true);
   for(const e of state.entries){line(`${e.date} | ${e.type.toUpperCase()} | ${e.name}`,11,true);line(`Quantity: ${e.qty} ${e.unit} | ${rupees(e.amount)}`);}
   return doc.save();

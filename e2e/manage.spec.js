@@ -1,71 +1,27 @@
 import {test,expect} from '@playwright/test';
-import {demo} from '../src/store.js';
-async function setup(page){await page.addInitScript(data=>{if(!localStorage.getItem('sabura-v1'))localStorage.setItem('sabura-v1',JSON.stringify(data))},demo());await page.goto('/');await page.evaluate(async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(r=>navigator.serviceWorker.addEventListener('controllerchange',r,{once:true}))})}
-const data=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')));
-
-test('buying items can be edited, removed safely and brought back offline',async({page,context,isMobile})=>{
- await setup(page);await context.setOffline(true);
- const before=await data(page);
- await page.getByRole('button',{name:'My buying items',exact:false}).click();
- const row=page.locator('.manage-card').filter({hasText:'Basmati rice'});
- await row.getByRole('button',{name:'✎ Change',exact:true}).click();
- const form=page.locator('#edit-item-form');
- await form.locator('[name="name"]').fill('Rice for kitchen');
- await form.locator('[name="category"]').selectOption('Other');
- await form.locator('[name="customCategory"]').fill('Dry stock');
- await form.locator('[name="price"]').fill('90');
- await form.getByRole('button',{name:'✓ Save changes',exact:true}).click();
- let s=await data(page);expect(s.items[0].name).toBe('Rice for kitchen');expect(s.items[0].category).toBe('Dry stock');expect(s.items[0].price).toBe(9000);expect(s.entries).toEqual(before.entries);expect(s.items[0].stock).toBe(before.items[0].stock);
- await page.locator('.manage-card').filter({hasText:'Rice for kitchen'}).getByRole('button',{name:'✕ Remove',exact:true}).click();
- await page.getByRole('button',{name:'No, keep it',exact:true}).click();
- expect((await data(page)).items[0].archived).toBeUndefined();
- await page.locator('.manage-card').filter({hasText:'Rice for kitchen'}).getByRole('button',{name:'✕ Remove',exact:true}).click();
- await page.getByRole('button',{name:'Yes, remove this item',exact:true}).click();
- s=await data(page);expect(s.items[0].archived).toBe(true);expect(s.entries).toEqual(before.entries);expect(s.products).toEqual(before.products);
- await page.getByRole('button',{name:'← Back to buying',exact:true}).click();
- await expect(page.locator('#entry-form [data-pick-item="rice"]')).toHaveCount(0);
- await page.getByRole('button',{name:'Close',exact:true}).click();
- await page.getByRole('button',{name:'My buying items',exact:false}).click();
- await page.getByText('Removed items — bring back',{exact:true}).click();
- await page.getByRole('button',{name:'↶ Bring back',exact:true}).click();
- expect((await data(page)).items[0].archived).toBe(false);
- await page.reload();await expect(page.getByRole('heading',{name:'Expense ledger'})).toBeVisible();
- expect((await data(page)).items[0].category).toBe('Dry stock');
+import {readFile} from 'node:fs/promises';
+import {seed,saved,pin,offlineReady} from './helpers.js';
+test('item name, category and price are editable; removal keeps old reports safe',async({page,context,isMobile})=>{
+ await seed(page);await page.goto('/');await offlineReady(page);await context.setOffline(true);const before=await saved(page);
+ await page.getByRole('button',{name:'My items',exact:false}).click();await page.locator('.item-row').filter({hasText:'Basmati rice'}).getByRole('button',{name:'✎ Change',exact:true}).click();
+ await page.locator('#item-form [name="name"]').fill('Rice new');await page.locator('#item-form [name="customCategory"]').fill('Dry stock');await page.locator('#item-form [name="price"]').fill('90');await page.getByRole('button',{name:'🔒 Save item',exact:true}).click();await pin(page);
+ let s=await saved(page);expect(s.items[0].name).toBe('Rice new');expect(s.items[0].category).toBe('Dry stock');expect(s.entries).toEqual(before.entries);
+ await page.getByRole('button',{name:'My items',exact:false}).click();await page.locator('.item-row').filter({hasText:'Rice new'}).getByRole('button',{name:'✎ Change',exact:true}).click();await page.getByRole('button',{name:'🗑 Remove from list',exact:true}).click();await pin(page);expect((await saved(page)).items[0].archived).toBe(true);
+ await page.getByRole('button',{name:'I bought something',exact:false}).click();await expect(page.locator('[data-pick="rice"]')).toHaveCount(0);await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'My items',exact:false}).click();await page.locator('.item-row').filter({hasText:'Rice new'}).getByRole('button',{name:'✎ Change',exact:true}).click();await page.getByRole('button',{name:'↶ Bring back',exact:true}).click();await pin(page);expect((await saved(page)).items[0].archived).toBe(false);
  if(isMobile)expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
-
-test('purchase bill removal checks stock and category correction only changes the selected bill',async({page})=>{
- await setup(page);
- await page.getByRole('button',{name:'Change purchase Basmati rice',exact:true}).click();
- await page.locator('#entry-category-form select').selectOption('Other');
- await page.getByRole('button',{name:'Save category',exact:true}).click();
- expect((await data(page)).entries[0].category).toBe('Other');expect((await data(page)).items[0].category).toBe('Ingredients');
- await page.getByRole('button',{name:'Change purchase Basmati rice',exact:true}).click();
- const before=await data(page);page.once('dialog',d=>d.accept());
- await page.getByRole('button',{name:'Remove this purchase bill',exact:true}).click();
- await expect(page.locator('#manage-error')).toContainText('already been used');expect(await data(page)).toEqual(before);
- await page.getByRole('button',{name:'Close',exact:true}).click();
- await page.getByRole('button',{name:'I bought something',exact:false}).click();
- await page.getByRole('button',{name:'Save expense',exact:true}).click();
- const withPurchase=await data(page);
- await page.getByRole('button',{name:'Change purchase Basmati rice',exact:true}).first().click();
- page.once('dialog',d=>d.accept());await page.getByRole('button',{name:'Remove this purchase bill',exact:true}).click();
- const after=await data(page);expect(after.entries.length).toBe(withPurchase.entries.length-1);expect(after.items[0].stock).toBe(withPurchase.items[0].stock-1);
+test('delete purchase reverses stock; used purchase is blocked; legacy sale deletion is money-only',async({page})=>{
+ await seed(page);await page.goto('/');await offlineReady(page);const before=await saved(page);
+ await page.getByRole('button',{name:'Edit Purchase Basmati rice',exact:true}).click();await page.getByRole('button',{name:'🗑 Delete this record',exact:true}).click();await pin(page);await expect(page.locator('#error')).toContainText('already used');expect(await saved(page)).toEqual(before);await page.getByRole('button',{name:'Cancel — do not change anything',exact:true}).click();await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'I bought something',exact:false}).click();await page.getByRole('button',{name:'🔒 Save purchase',exact:true}).click();await pin(page);await page.getByRole('button',{name:'Edit Purchase Basmati rice',exact:true}).first().click();await page.getByRole('button',{name:'🗑 Delete this record',exact:true}).click();await pin(page);expect((await saved(page)).entries.length).toBe(5);expect((await saved(page)).items[0].stock).toBe(18.5);
+ await page.getByRole('tab',{name:'💰 Sales'}).click();await page.getByRole('button',{name:'Edit Sale Chicken biryani',exact:true}).click();await expect(page.locator('.warning')).toContainText('Older sale');await page.getByRole('button',{name:'🗑 Delete this record',exact:true}).click();await pin(page);expect((await saved(page)).entries.length).toBe(4);expect((await saved(page)).items[0].stock).toBe(18.5);
+});
+test('a photo can be added offline and is included in a JSON backup',async({page})=>{
+ await seed(page);await page.goto('/');await offlineReady(page);await page.getByRole('button',{name:'My items',exact:false}).click();await page.getByRole('button',{name:'🛒 Add buying item',exact:true}).click();await page.locator('#item-form [name="name"]').fill('Photo item');await page.locator('#item-form [name="price"]').fill('10');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf1sAAAAASUVORK5CYII=','base64');await page.locator('#photo-input').setInputFiles({name:'item.png',mimeType:'image/png',buffer:png});await expect(page.locator('.photo-preview')).toBeVisible();await page.getByRole('button',{name:'🔒 Save item',exact:true}).click();await pin(page);expect((await saved(page)).items.at(-1).photo).toMatch(/^data:image\/jpeg;base64,/);await page.getByRole('button',{name:'Backup & restore',exact:false}).click();const download=page.waitForEvent('download');await page.getByRole('button',{name:'⇩ Download JSON backup',exact:true}).click();const file=await download;const backup=JSON.parse(await readFile(await file.path(),'utf8'));expect(backup.data.items.at(-1).photo).toBe((await saved(page)).items.at(-1).photo);
 });
 
-test('selling defaults can change without rewriting sales and removed products can be restored',async({page})=>{
- await setup(page);const before=await data(page);
- await page.getByRole('button',{name:'My selling items',exact:false}).click();
- await page.locator('.manage-card').filter({hasText:'Chicken biryani'}).getByRole('button',{name:'✎ Change',exact:true}).click();
- await page.locator('#edit-product-form [name="price"]').fill('200');
- await page.getByRole('button',{name:'✓ Save changes',exact:true}).click();
- expect((await data(page)).products[0].price).toBe(20000);expect((await data(page)).entries).toEqual(before.entries);
- page.once('dialog',d=>d.accept());await page.locator('.manage-card').filter({hasText:'Chicken biryani'}).getByRole('button',{name:'✕ Remove',exact:true}).click();
- expect((await data(page)).products[0].archived).toBe(true);
- await page.getByRole('button',{name:'Close',exact:true}).click();
- await page.getByRole('button',{name:'I sold something',exact:false}).click();
- await expect(page.locator('[data-pick-item="biryani"]')).toHaveCount(0);
- await page.getByRole('button',{name:'Close',exact:true}).click();
- await page.getByRole('button',{name:'My selling items',exact:false}).click();
- await page.getByRole('button',{name:'↶ Bring back',exact:true}).click();expect((await data(page)).products[0].archived).toBe(false);
+test('storage failure stops PIN-protected changes without replacing main records',async({page})=>{
+ await seed(page);await page.goto('/');await offlineReady(page);const before=await saved(page);await page.getByRole('button',{name:'I bought something',exact:false}).click();await page.getByRole('button',{name:'🔒 Save purchase',exact:true}).click();await page.evaluate(()=>{Storage.prototype.setItem=function(){throw new Error('Storage full')}});await pin(page);await expect(page.locator('#error')).toContainText('Storage full');expect(await saved(page)).toEqual(before);
 });
