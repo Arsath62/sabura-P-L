@@ -1,109 +1,44 @@
 import {test,expect} from '@playwright/test';
 import {demo} from '../src/store.js';
-async function seed(page){await page.addInitScript(data=>{if(!localStorage.getItem('sabura-v1'))localStorage.setItem('sabura-v1',JSON.stringify(data))},demo())}
-test('offline reload, fractional expense, PDF download and restore',async({page,context})=>{
-  const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await seed(page);
-  await page.goto('/');
-  await expect(page.getByRole('heading',{name:'Your business, at a glance.'})).toBeVisible();
-  await page.evaluate(async()=>{await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)await new Promise(resolve=>navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true}))});
-  await page.getByRole('button',{name:'+ Add expense',exact:true}).click();
-  await page.locator('#qty-step').selectOption('0.5');
-  await page.getByRole('button',{name:'Save expense',exact:true}).click();
-  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')).entries.length)).toBe(6);
-  await page.getByRole('button',{name:'Export backup'}).click();
-  const pending=page.waitForEvent('download');
-  await page.locator('#download-pdf').click();
-  const pdf=await pending;const pdfPath=await pdf.path();
-  await expect(page.locator('#download-pdf')).toBeEnabled();
-  await page.getByRole('button',{name:'Close',exact:true}).click();
-  await context.setOffline(true);
-  await page.reload();
-  await expect(page.getByRole('heading',{name:'Expense ledger'})).toBeVisible();
-  await page.getByRole('button',{name:'+ Add expense',exact:true}).click();
-  await page.getByRole('button',{name:'Save expense',exact:true}).click();
-  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')).entries.length)).toBe(7);
-  await page.getByRole('button',{name:'Export backup'}).click();
-  await page.locator('#restore').setInputFiles(pdfPath);
-  await expect(page.getByRole('heading',{name:'Review your backup'})).toBeVisible();
-  await expect(page.locator('.restore-preview')).toContainText('6 entries');
-  await page.getByRole('button',{name:'Restore this workspace',exact:true}).click();
-  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')).entries.length)).toBe(6);
-  await page.reload();
-  await expect(page.getByRole('heading',{name:'Expense ledger'})).toBeVisible();
-  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')).entries.length)).toBe(6);
-  await page.getByRole('button',{name:'Export backup'}).click();
-  await expect(page.locator('.modal')).toContainText('Before restore');
-  expect(errors).toEqual([]);
-});
-test('invalid uploads keep data intact and mobile tools are accessible',async({page,isMobile})=>{
-  await seed(page);
-  await page.goto('/');
-  if(isMobile){await page.getByRole('button',{name:'⚙ Settings',exact:true}).click();await expect(page.getByRole('heading',{name:'Workspace settings'})).toBeVisible();await page.getByRole('button',{name:'Close',exact:true}).click();}
-  await page.getByRole('button',{name:'Export backup'}).click();
-  await page.locator('#restore').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"version":1}')});
-  await expect(page.locator('#backup-message')).toContainText('Invalid backup');
-  await expect(page.getByRole('heading',{name:'Backup & restore',exact:true})).toBeVisible();
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')).entries.length)).toBe(5);
-  await page.getByRole('button',{name:'Close',exact:true}).click();
-  await page.getByRole('button',{name:'+ Add expense',exact:true}).click();
-  await page.getByRole('button',{name:'Save expense',exact:true}).click();
-  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')).entries.length)).toBe(6);
+import {seed,saved,pin,offlineReady} from './helpers.js';
+
+test('fresh app has purchase/sale/report tabs, no sample data, and creates an item with PIN',async({page})=>{
+ await page.goto('/');await offlineReady(page);
+ await expect(page.getByRole('tab',{name:'🛒 Purchases'})).toBeVisible();await expect(page.getByRole('tab',{name:'💰 Sales'})).toBeVisible();await expect(page.getByRole('tab',{name:'📊 Reports'})).toBeVisible();
+ await expect(page.locator('.summary').first()).toContainText('₹0.00');
+ await page.getByRole('button',{name:'My items',exact:false}).click();await page.getByRole('button',{name:'🛒 Add buying item',exact:true}).click();
+ await page.locator('#item-form [name="name"]').fill('Rice');await page.locator('#item-form [name="price"]').fill('100');await page.locator('[data-icon="🍚"]').click();await page.getByRole('button',{name:'🔒 Save item',exact:true}).click();
+ expect(await page.evaluate(()=>localStorage.getItem('sabura-v1'))).toBeNull();await pin(page,'1234');await expect(page.locator('#error')).toContainText('Wrong PIN');expect(await page.evaluate(()=>localStorage.getItem('sabura-v1'))).toBeNull();await pin(page);
+ expect((await saved(page)).items[0].name).toBe('Rice');expect((await saved(page)).items[0].icon).toBe('🍚');
+ await page.getByRole('button',{name:'I bought something',exact:false}).click();await page.locator('#quantity').fill('2.5');await page.getByRole('button',{name:'🔒 Save purchase',exact:true}).click();await pin(page);
+ expect((await saved(page)).items[0].stock).toBe(2.5);expect((await saved(page)).entries[0].amount).toBe(25000);
 });
 
-test('first opening is empty and setup is accessible',async({page})=>{
-  await page.goto('/');
-  await expect(page.getByText('Your workspace is empty.',{exact:false})).toBeVisible();
-  await expect(page.locator('.stat-value').first()).toHaveText('₹0.00');
-  await expect(page.locator('tbody')).not.toContainText('Basmati rice');
-  await page.getByRole('button',{name:'Set up my business →',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Workspace settings'})).toBeVisible();
-});
-test('existing sample data is cleared only after confirmation',async({page})=>{
-  await seed(page);await page.goto('/');
-  page.once('dialog',d=>d.dismiss());
-  await page.getByRole('button',{name:'Start completely fresh →',exact:true}).click();
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')).entries.length)).toBe(5);
-  page.once('dialog',d=>d.accept());
-  await page.getByRole('button',{name:'Start completely fresh →',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Workspace settings'})).toBeVisible();
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')).entries)).toEqual([]);
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-recovery-v1'))[0].reason)).toBe('Before fresh start');
+test('report item, quantity and price edits are PIN protected and reversible',async({page})=>{
+ await seed(page);await page.goto('/');await offlineReady(page);await page.getByRole('button',{name:'I bought something',exact:false}).click();await page.locator('#quantity').fill('2');await page.getByRole('button',{name:'🔒 Save purchase',exact:true}).click();await pin(page);const before=await saved(page);
+ await page.getByRole('tab',{name:'📊 Reports'}).click();await page.getByRole('button',{name:'Edit Purchase Basmati rice',exact:true}).first().click();
+ await page.locator('[data-pick="oil"]').click();await page.locator('#quantity').fill('2');await page.locator('#price').fill('150');await page.getByRole('button',{name:'🔒 Save changes',exact:true}).click();
+ await pin(page,'0000');expect(await saved(page)).toEqual(before);await pin(page);
+ let s=await saved(page);expect(s.entries.at(-1).name).toBe('Cooking oil');expect(s.entries.at(-1).amount).toBe(30000);expect(s.items.find(i=>i.id==='rice').stock).toBe(18.5);expect(s.items.find(i=>i.id==='oil').stock).toBe(8);
 });
 
-test('friendly guide helps a new user set up, buy, sell and understand the result',async({page,isMobile})=>{
-  await page.goto('/');
-  await expect(page.getByRole('button',{name:'I bought something',exact:false})).toBeVisible();
-  await page.getByRole('button',{name:'I sold something',exact:false}).click();
-  await expect(page.locator('.empty-entry')).toContainText('Add something you sell first');
-  await page.getByRole('button',{name:'Close',exact:true}).click();
-  await page.getByRole('button',{name:'Start here →',exact:true}).click();
-  const item=page.locator('#item-form');
-  await item.locator('[name="name"]').fill('Rice');
-  await item.locator('[name="price"]').fill('100');
-  await item.getByRole('button',{name:'Save this item',exact:true}).click();
-  await page.getByRole('button',{name:'2. Products I sell',exact:true}).click();
-  const product=page.locator('#product-form');
-  await product.locator('[name="name"]').fill('Rice bowl');
-  await product.locator('[name="price"]').fill('80');
-  await product.locator('[name^="recipe-"]').fill('0.2');
-  await product.getByRole('button',{name:'Save this product',exact:true}).click();
-  await page.getByRole('button',{name:'Close',exact:true}).click();
-  await page.getByRole('button',{name:'I bought something',exact:false}).click();
-  await page.locator('[data-quantity="2"]').click();
-  await expect(page.locator('#entry-price')).toHaveText('₹200.00');
-  await page.getByRole('button',{name:'Save expense',exact:true}).click();
-  await page.getByRole('button',{name:'I sold something',exact:false}).click();
-  await page.getByRole('button',{name:'Confirm sale',exact:true}).click();
-  const s=await page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')));
-  expect(s.items[0].stock).toBe(1.8);expect(s.entries.length).toBe(2);
-  await expect(page.getByRole('region',{name:'Getting started'})).toHaveCount(0);
-  await expect(page.locator('.profit-stat')).toContainText('Money left');
-  await expect(page.locator('.profit-stat')).toContainText('-₹120.00');
-  const old=JSON.stringify(s);
-  await page.getByRole('button',{name:'Show me how →',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Three simple steps'})).toBeVisible();
-  await expect(page.locator('.modal')).toContainText('Money left = money received minus money spent');
-  expect(await page.evaluate(()=>localStorage.getItem('sabura-v1'))).toBe(old);
-  if(isMobile)expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+test('offline purchase, sale, PDF restore and PIN cancellation preserve data',async({page,context})=>{
+ await seed(page);await page.goto('/');await offlineReady(page);await context.setOffline(true);await page.reload();
+ await page.getByRole('button',{name:'I bought something',exact:false}).click();await page.locator('#quantity').fill('2');await page.getByRole('button',{name:'🔒 Save purchase',exact:true}).click();await pin(page);
+ await page.getByRole('button',{name:'I sold something',exact:false}).click();await page.getByRole('button',{name:'🔒 Save sale',exact:true}).click();await pin(page);const data=await saved(page);
+ await page.getByRole('button',{name:'Backup & restore',exact:false}).click();const waiting=page.waitForEvent('download');await page.getByRole('button',{name:'⇩ Download PDF backup',exact:true}).click();const download=await waiting,path=await download.path();await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Open menu',exact:true}).click();await page.getByRole('button',{name:'🗑 Clear data (temporary)',exact:true}).click();await page.getByRole('button',{name:'🔒 Continue to clear data',exact:true}).click();await pin(page);expect((await saved(page)).entries).toEqual([]);
+ await page.getByRole('button',{name:'Backup & restore',exact:false}).click();await page.locator('#restore-file').setInputFiles(path);await page.getByRole('button',{name:'🔒 Restore with PIN',exact:true}).click();await page.getByRole('button',{name:'Cancel — do not change anything',exact:true}).click();expect((await saved(page)).entries).toEqual([]);await page.getByRole('button',{name:'🔒 Restore with PIN',exact:true}).click();await pin(page);expect(await saved(page)).toEqual(data);await page.reload();expect(await saved(page)).toEqual(data);
+});
+
+test('day/night automatic mode and manual override work without changing records',async({page})=>{
+ await seed(page);await page.clock.install({time:new Date('2026-12-10T08:00:00Z')});await page.goto('/');await offlineReady(page);const before=await saved(page);
+ expect(await page.locator('html').getAttribute('data-theme')).toBe('day');await page.clock.setSystemTime(new Date('2026-12-10T20:00:00Z'));await page.clock.runFor(60001);expect(await page.locator('html').getAttribute('data-theme')).toBe('night');
+ await page.getByRole('button',{name:'Change appearance',exact:true}).click();await page.getByRole('button',{name:'☀ Day',exact:true}).click();await page.getByRole('button',{name:'Close',exact:true}).click();expect(await page.locator('html').getAttribute('data-theme')).toBe('day');expect(await saved(page)).toEqual(before);
+});
+
+test('clear data needs correct PIN and keeps recovery copy; bad backups do not replace records',async({page})=>{
+ await seed(page);await page.goto('/');await offlineReady(page);const before=await saved(page);
+ await page.getByRole('button',{name:'Backup & restore',exact:false}).click();await page.locator('#restore-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')});await expect(page.locator('#error')).toContainText('Invalid backup');expect(await saved(page)).toEqual(before);await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.getByRole('button',{name:'Open menu',exact:true}).click();await page.getByRole('button',{name:'🗑 Clear data (temporary)',exact:true}).click();await page.locator('#clear-items').check();await page.getByRole('button',{name:'🔒 Continue to clear data',exact:true}).click();await pin(page,'1111');expect(await saved(page)).toEqual(before);await pin(page);const after=await saved(page);expect(after.entries).toEqual([]);expect(after.items).toEqual([]);expect(after.products).toEqual([]);expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-recovery-v1')).some(p=>p.reason==='Before clearing data'&&p.data.entries.length===5))).toBe(true);
 });

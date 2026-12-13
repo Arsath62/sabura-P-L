@@ -23,23 +23,23 @@ test('update button activates a new build at same address and preserves saved da
     const saved=demo();saved.demo=false;saved.name='Real saved business';
     await page.evaluate(data=>localStorage.setItem('sabura-v1',JSON.stringify(data)),saved);
     await page.reload();
-    const open=()=>isMobile?page.getByRole('button',{name:'↻ Updates',exact:true}).click():page.locator('.sidebar [data-action=updates]').click();
+    const open=()=>page.getByRole('button',{name:'Check for updates',exact:false}).click();
     await open();
     await page.locator('#check-update').click();
     await expect(page.locator('#update-status')).toContainText('latest published version');
     await context.setOffline(true);
     await page.locator('#check-update').click();
-    await expect(page.locator('#update-status')).toContainText('You are offline');
+    await expect(page.locator('#error')).toContainText('You are offline');
     await context.setOffline(false);
     revision=2;
     await page.locator('#check-update').click();
     await expect.poll(()=>page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL)).toContain('/sw.js');
-    await expect(page.locator('.modal')).toHaveCount(0);
+    await expect(page.locator('.dialog')).toHaveCount(0);
     expect(page.url()).toBe(url);
     expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')))).toEqual(saved);
     expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-recovery-v1'))[0].reason)).toBe('Before app update');
     await context.setOffline(true);await page.reload();
-    await expect(page.getByRole('heading',{name:'Expense ledger'})).toBeVisible();
+    await expect(page.getByRole('heading',{name:'What you bought'})).toBeVisible();
     expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sabura-v1')))).toEqual(saved);
   }finally{server.closeAllConnections();await new Promise(r=>server.close(r))}
 });
