@@ -14,8 +14,8 @@ export function validate(s) {
   }
   if (s.cycles.filter(c => c.closed === false).length !== 1) fail();
   for (const c of s.cycles) if (!text(c.name) || !validDate(c.start) || typeof c.closed !== 'boolean' || (c.closed && !validDate(c.end))) fail();
-  for (const i of s.items) if (!text(i.name) || !text(i.unit) || !text(i.category) || !amount(i.price) || !Number.isFinite(i.stock) || i.stock < 0) fail();
-  for (const p of s.products) if (!text(p.name) || !amount(p.price) || !Array.isArray(p.recipe) || p.recipe.some(r => !r || !s.items.some(i=>i.id===r.item) || !Number.isFinite(r.qty) || r.qty <= 0) || new Set(p.recipe.map(r=>r.item)).size !== p.recipe.length) fail();
+  for (const i of s.items) if ((i.archived!==undefined && typeof i.archived!=='boolean') || !text(i.name) || !text(i.unit) || !text(i.category) || !amount(i.price) || !Number.isFinite(i.stock) || i.stock < 0) fail();
+  for (const p of s.products) if ((p.archived!==undefined && typeof p.archived!=='boolean') || !text(p.name) || !amount(p.price) || !Array.isArray(p.recipe) || p.recipe.some(r => !r || !s.items.some(i=>i.id===r.item) || !Number.isFinite(r.qty) || r.qty <= 0) || new Set(p.recipe.map(r=>r.item)).size !== p.recipe.length) fail();
   for (const e of s.entries) if (!['sale','expense','waste'].includes(e.type) || !amount(e.amount) || !Number.isFinite(e.qty) || e.qty <= 0 || !text(e.name) || !text(e.unit) || !validDate(e.date) || !s.cycles.some(c=>c.id===e.cycle) || (e.category !== undefined && !text(e.category))) fail();
   return s;
 }
