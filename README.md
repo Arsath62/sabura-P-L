@@ -97,3 +97,15 @@ The first release containing this button must reach existing users once through 
 The home page has three large actions: **I bought something**, **I sold something**, and **Something was wasted**. New users get a four-step checklist with one **Start here** button at a time. Setup separates **Items I buy** from **Products I sell**; empty entry screens link directly to the missing setup step. Quantity shortcuts (1, 2, 5, 10) reduce repeated taps.
 
 The totals use plain language: **Money spent**, **Money received**, and **Money left**. These use the same purchase-based accounting as before; the **How to use** guide explains that open-stock-period profit is provisional. Optional stock-period details are collapsed by default. No migration, reset or change to saved records is required for this interface update.
+
+## Change and remove items safely
+
+Use the large **My buying items** and **My selling items** buttons on the home page. They are also reachable from setup and the buying/stock screens.
+
+- **Change a buying item:** update its name, category (including an optional custom category) or usual unit price. This changes future defaults only. Historical bills, stock quantities, recipe links and units are not rewritten.
+- **Remove a buying item:** an unused zero-stock item with no history or recipe links is deleted. Otherwise it is hidden from future buying selections (`archived: true`) while keeping stock, recipes and past bills. **Removed items → Bring back** restores it. Wastage can still be logged against its remaining stock. Selling products continue to deduct linked ingredient stock.
+- **Change a selling item:** update its name, selling price or per-sale ingredients. Historical sales and past deductions are unchanged. Removing a selling item hides it from future sales; it can be brought back.
+- **Change one purchase bill:** use **Change / remove** next to the amount in the expense list. Its category can be corrected independently of item defaults. Deleting a mistaken bill reverses both its expense and purchased stock, and is blocked for completed stock periods or insufficient remaining stock.
+- Management operations validate the candidate state and save a **before-change recovery copy** before committing. If recovery storage is blocked/full, the operation stops instead of silently changing records.
+
+Large category-icon item tiles show names and prices for selection. The normal dropdown remains available. Main daily buttons include Tamil hints, and optional stock-period controls are tucked away. These are aids to clarity, not a claim of tested literacy accessibility; user feedback should continue to guide improvements.
